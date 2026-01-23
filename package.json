@@ -32,7 +32,7 @@
         "command-line-usage": "^7.0.1",
         "cross-fetch": "^4.0.0",
         "graphql": "^0.11.7",
-        "lodash": "^4.17.21",
+        "lodash": "^4.17.23",
         "moment": "^2.30.1",
         "@lanciermonitoring/quicktype-core": "20.0.12",
         "@lanciermonitoring/quicktype-graphql-input": "20.0.2",
