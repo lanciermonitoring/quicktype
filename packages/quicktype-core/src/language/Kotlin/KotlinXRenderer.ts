@@ -133,8 +133,10 @@ export class KotlinXRenderer extends KotlinRenderer {
     protected emitEnumDefinition(e: EnumType, enumName: Name): void {
         this.emitDescription(this.descriptionForType(e));
 
-        // For mixed enums, use regular enum with custom serializer
-        if (e.isMixed) {
+        // For mixed or non-string enums, use regular enum with custom serializer
+        // kotlinx.serialization only supports @SerialName (string-based) for enum name mapping,
+        // so number and boolean enums need a custom KSerializer to serialize as their actual values
+        if (e.isMixed || e.valueType === "number" || e.valueType === "boolean") {
             this.emitLine(["@Serializable(with = ", enumName, "Serializer::class)"]);
             this.emitBlock(["enum class ", enumName], () => {
                 let count = e.cases.size;
@@ -202,37 +204,20 @@ export class KotlinXRenderer extends KotlinRenderer {
             return;
         }
 
-        // Determine the enum value type
-        const valueType = e.valueType === "number" ? "Int" : 
-                         e.valueType === "boolean" ? "Boolean" : "String";
-        
+        // Only string enums reach here (number/boolean/mixed are handled above with custom serializers)
         this.emitLine(["@Serializable"]);
-        this.emitBlock(["enum class ", enumName, "(val value: ", valueType, ")"], () => {
+        this.emitBlock(["enum class ", enumName, "(val value: String)"], () => {
             let count = e.cases.size;
             this.forEachEnumCase(e, "none", (name, value) => {
-                if (e.valueType === "string") {
-                    const escapedValue = stringEscape(value as string);
-                    const nameValue = this.sourcelikeToString(name);
-                    const needsSerialName = nameValue !== escapedValue;
-                    this.emitLine(
-                        needsSerialName ? `@SerialName("${escapedValue}") ` : "",
-                        name,
-                        `("${escapedValue}")`,
-                        --count === 0 ? ";" : ",",
-                    );
-                } else if (e.valueType === "number") {
-                    this.emitLine(
-                        name,
-                        `(${value})`,
-                        --count === 0 ? ";" : ",",
-                    );
-                } else if (e.valueType === "boolean") {
-                    this.emitLine(
-                        name,
-                        `(${value})`,
-                        --count === 0 ? ";" : ",",
-                    );
-                }
+                const escapedValue = stringEscape(value as string);
+                const nameValue = this.sourcelikeToString(name);
+                const needsSerialName = nameValue !== escapedValue;
+                this.emitLine(
+                    needsSerialName ? `@SerialName("${escapedValue}") ` : "",
+                    name,
+                    `("${escapedValue}")`,
+                    --count === 0 ? ";" : ",",
+                );
             });
         });
     }

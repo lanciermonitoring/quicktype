@@ -96,12 +96,26 @@ import com.fasterxml.jackson.module.kotlin.*`);
         // if (hasEmptyObjects) {
         //     converters.push([["convert(JsonNode::class,"], [" { it },"], [" { writeValueAsString(it) })"]]);
         // }
-        this.forEachEnum("none", (_, name) => {
-            converters.push([
-                ["convert(", name, "::class,"],
-                [" { ", name, ".fromValue(it.asText()) },"],
-                [' { "\\"${it.value}\\"" })'],
-            ]);
+        this.forEachEnum("none", (e, name) => {
+            if (e.valueType === "number") {
+                converters.push([
+                    ["convert(", name, "::class,"],
+                    [" { ", name, ".fromValue(it.intValue()) },"],
+                    [" { it.value.toString() })"],
+                ]);
+            } else if (e.valueType === "boolean") {
+                converters.push([
+                    ["convert(", name, "::class,"],
+                    [" { ", name, ".fromValue(it.booleanValue()) },"],
+                    [" { it.value.toString() })"],
+                ]);
+            } else {
+                converters.push([
+                    ["convert(", name, "::class,"],
+                    [" { ", name, ".fromValue(it.asText()) },"],
+                    [' { "\\"${it.value}\\"" })'],
+                ]);
+            }
         });
         this.forEachUnion("none", (_, name) => {
             converters.push([
@@ -265,32 +279,50 @@ import com.fasterxml.jackson.module.kotlin.*`);
     protected emitEnumDefinition(e: EnumType, enumName: Name): void {
         this.emitDescription(this.descriptionForType(e));
 
-        this.emitBlock(["enum class ", enumName, "(val value: String)"], () => {
+        const valueType = e.valueType === "number" ? "Int" :
+                         e.valueType === "boolean" ? "Boolean" : "String";
+
+        this.emitBlock(["enum class ", enumName, "(val value: ", valueType, ")"], () => {
             let count = e.cases.size;
             this.forEachEnumCase(e, "none", (name, value) => {
-                const actualValue = typeof value === "string" ? stringEscape(value) : String(value);
-                this.emitLine(
-                    name,
-                    `("${actualValue}")`,
-                    --count === 0 ? ";" : ",",
-                );
+                if (e.valueType === "string") {
+                    const escapedValue = stringEscape(value as string);
+                    this.emitLine(
+                        name,
+                        `("${escapedValue}")`,
+                        --count === 0 ? ";" : ",",
+                    );
+                } else {
+                    this.emitLine(
+                        name,
+                        `(${value})`,
+                        --count === 0 ? ";" : ",",
+                    );
+                }
             });
             this.ensureBlankLine();
             this.emitBlock("companion object", () => {
                 this.emitBlock(
                     [
-                        "fun fromValue(value: String): ",
+                        "fun fromValue(value: ", valueType, "): ",
                         enumName,
                         " = when (value)",
                     ],
                     () => {
                         const table: Sourcelike[][] = [];
                         this.forEachEnumCase(e, "none", (name, value) => {
-                            const actualValue = typeof value === "string" ? stringEscape(value) : String(value);
-                            table.push([
-                                [`"${actualValue}"`],
-                                [" -> ", name],
-                            ]);
+                            if (e.valueType === "string") {
+                                const escapedValue = stringEscape(value as string);
+                                table.push([
+                                    [`"${escapedValue}"`],
+                                    [" -> ", name],
+                                ]);
+                            } else {
+                                table.push([
+                                    [String(value)],
+                                    [" -> ", name],
+                                ]);
+                            }
                         });
                         table.push([
                             ["else"],

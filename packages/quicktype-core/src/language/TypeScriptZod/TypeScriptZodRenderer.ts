@@ -168,17 +168,29 @@ export class TypeScriptZodRenderer extends ConvenienceRenderer {
     protected emitEnum(e: EnumType, enumName: Name): void {
         this.ensureBlankLine();
         this.emitDescription(this.descriptionForType(e));
-        this.emitLine("\nexport const ", enumName, "Schema = ", "z.enum([");
-        this.indent(() =>
-            this.forEachEnumCase(e, "none", (_, value) => {
-                // TypeScript Zod supports mixed enums
-                const literal = typeof value === "string" 
-                    ? `"${stringEscape(value)}"` 
-                    : String(value);
-                this.emitLine(literal, ",");
-            }),
-        );
-        this.emitLine("]);");
+        if (e.valueType === "string") {
+            // z.enum() works natively for string enums
+            this.emitLine("\nexport const ", enumName, "Schema = ", "z.enum([");
+            this.indent(() =>
+                this.forEachEnumCase(e, "none", (_, value) => {
+                    this.emitLine(`"${stringEscape(value as string)}",`);
+                }),
+            );
+            this.emitLine("]);");
+        } else {
+            // z.enum() only accepts strings, so use z.union([z.literal(...)]) for numbers/booleans/mixed
+            this.emitLine("\nexport const ", enumName, "Schema = ", "z.union([");
+            this.indent(() =>
+                this.forEachEnumCase(e, "none", (_, value) => {
+                    const literal = typeof value === "string"
+                        ? `"${stringEscape(value)}"`
+                        : String(value);
+                    this.emitLine(`z.literal(${literal}),`);
+                }),
+            );
+            this.emitLine("]);");
+        }
+
         if (!this._options.justSchema) {
             this.emitLine(
                 "export type ",
