@@ -1,5 +1,6 @@
 import {
     arraySortByInto,
+    iterableFind,
     iterableFirst,
     iterableSome,
     mapMapEntries,
@@ -74,28 +75,70 @@ function transformationAttributes(
     return transformationTypeAttributeKind.makeAttributes(transformation);
 }
 
+type EnumCaseKind = "string" | "integer" | "double" | "bool";
+
+function enumCasesByKind(enumType: EnumType): Map<EnumCaseKind, string[]> {
+    const numberKind = Array.from(enumType.numberCases).every((n) =>
+        Number.isInteger(n),
+    )
+        ? "integer"
+        : "double";
+    const result = new Map<EnumCaseKind, string[]>();
+    for (const c of enumType.cases) {
+        const kind =
+            typeof c === "string"
+                ? "string"
+                : typeof c === "boolean"
+                  ? "bool"
+                  : numberKind;
+        let cases = result.get(kind);
+        if (cases === undefined) {
+            cases = [];
+            result.set(kind, cases);
+        }
+
+        cases.push(String(c));
+    }
+
+    return result;
+}
+
+function enumCaseSourceType(
+    builder: GraphRewriteBuilder<Type>,
+    kind: EnumCaseKind,
+): TypeRef {
+    if (kind === "string") {
+        return builder.getStringType(
+            emptyTypeAttributes,
+            StringTypes.unrestricted,
+        );
+    }
+
+    return builder.getPrimitiveType(kind);
+}
+
 function makeEnumTransformer(
     graph: TypeGraph,
-    enumType: EnumType,
-    stringType: TypeRef,
+    cases: readonly string[],
+    sourceType: TypeRef,
     continuation?: Transformer,
 ): Transformer {
-    const sortedCases = Array.from(enumType.caseKeys).sort();
+    const sortedCases = Array.from(cases).sort();
     const caseTransformers = sortedCases.map(
         (c) =>
             new StringMatchTransformer(
                 graph,
-                stringType,
+                sourceType,
                 new StringProducerTransformer(
                     graph,
-                    stringType,
+                    sourceType,
                     continuation,
                     c,
                 ),
                 c,
             ),
     );
-    return new ChoiceTransformer(graph, stringType, caseTransformers);
+    return new ChoiceTransformer(graph, sourceType, caseTransformers);
 }
 
 function replaceUnion(
@@ -175,6 +218,43 @@ function replaceUnion(
         );
     }
 
+    const transformedEnum = iterableFind(
+        union.members,
+        (t) => t instanceof EnumType && transformedTypes.has(t),
+    ) as EnumType | undefined;
+    const enumCases =
+        transformedEnum === undefined
+            ? new Map<EnumCaseKind, string[]>()
+            : enumCasesByKind(transformedEnum);
+
+    function transformerForPrimitiveKind(
+        kind: "integer" | "double" | "bool",
+    ): Transformer | undefined {
+        const primitiveTransformer = transformerForKind(kind);
+        const cases = enumCases.get(kind);
+        if (cases === undefined) return primitiveTransformer;
+
+        const sourceType = enumCaseSourceType(builder, kind);
+        const enumTransformer = makeEnumTransformer(
+            graph,
+            cases,
+            sourceType,
+            consumer(memberForKind("enum")),
+        );
+        if (primitiveTransformer === undefined) {
+            return new DecodingTransformer(graph, sourceType, enumTransformer);
+        }
+
+        return new DecodingTransformer(
+            graph,
+            sourceType,
+            new ChoiceTransformer(graph, sourceType, [
+                enumTransformer,
+                defined(primitiveTransformer.consumer),
+            ]),
+        );
+    }
+
     let maybeStringType: TypeRef | undefined = undefined;
     function getStringType(): TypeRef {
         if (maybeStringType === undefined) {
@@ -207,7 +287,7 @@ function replaceUnion(
         if (t instanceof EnumType && transformedTypes.has(t)) {
             return makeEnumTransformer(
                 graph,
-                t,
+                defined(enumCases.get("string")),
                 getStringType(),
                 consumer(memberRef),
             );
@@ -221,7 +301,9 @@ function replaceUnion(
     }
 
     const stringTypes = arraySortByInto(
-        Array.from(union.stringTypeMembers),
+        Array.from(union.stringTypeMembers).filter(
+            (t) => t !== transformedEnum || enumCases.has("string"),
+        ),
         (t) => t.kind,
     );
     let transformerForString: Transformer | undefined;
@@ -258,9 +340,9 @@ function replaceUnion(
         graph,
         builder.getPrimitiveType("any"),
         transformerForKind("null"),
-        transformerForKind("integer"),
-        transformerForKind("double"),
-        transformerForKind("bool"),
+        transformerForPrimitiveKind("integer"),
+        transformerForPrimitiveKind("double"),
+        transformerForPrimitiveKind("bool"),
         transformerForString,
         transformerForKind("array"),
         transformerForObject,
@@ -316,25 +398,46 @@ function replaceEnum(
     forwardingRef: TypeRef,
     debugPrintTransformations: boolean,
 ): TypeRef {
-    const stringType = builder.getStringType(
-        emptyTypeAttributes,
-        StringTypes.unrestricted,
-    );
-    const transformer = new DecodingTransformer(
-        builder.typeGraph,
-        stringType,
-        makeEnumTransformer(builder.typeGraph, enumType, stringType),
-    );
+    const graph = builder.typeGraph;
+    const casesByKind = enumCasesByKind(enumType);
+    function decoderForKind(kind: EnumCaseKind): Transformer | undefined {
+        const cases = casesByKind.get(kind);
+        if (cases === undefined) return undefined;
+        const sourceType = enumCaseSourceType(builder, kind);
+        return new DecodingTransformer(
+            graph,
+            sourceType,
+            makeEnumTransformer(graph, cases, sourceType),
+        );
+    }
+
+    const kinds = Array.from(casesByKind.keys());
+    const singleKind = kinds.length === 1 ? kinds[0] : undefined;
+    const transformer =
+        singleKind !== undefined
+            ? defined(decoderForKind(singleKind))
+            : new DecodingChoiceTransformer(
+                  graph,
+                  builder.getPrimitiveType("any"),
+                  undefined,
+                  decoderForKind("integer"),
+                  decoderForKind("double"),
+                  decoderForKind("bool"),
+                  decoderForKind("string"),
+                  undefined,
+                  undefined,
+              );
     const reconstitutedEnum = builder.getEnumType(
         enumType.getAttributes(),
         enumType.cases,
     );
     const attributes = transformationAttributes(
-        builder.typeGraph,
+        graph,
         reconstitutedEnum,
         transformer,
         debugPrintTransformations,
     );
+    // A number or any stand-in would be merged away when unions are flattened later.
     return builder.getStringType(
         attributes,
         StringTypes.unrestricted,

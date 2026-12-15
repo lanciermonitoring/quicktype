@@ -800,7 +800,7 @@ export class UnionMemberMatchTransformer extends MatchTransformer {
 }
 
 /**
- * This matches strings and enum cases.
+ * This matches strings, number and boolean literals, and enum cases.
  */
 export class StringMatchTransformer extends MatchTransformer {
     public constructor(
@@ -816,10 +816,13 @@ export class StringMatchTransformer extends MatchTransformer {
         const t = derefTypeRef(this.sourceTypeRef, this.graph);
         if (
             !(t instanceof EnumType) &&
-            !(t instanceof PrimitiveType && t.kind === "string")
+            !(
+                t instanceof PrimitiveType &&
+                ["string", "integer", "double", "bool"].includes(t.kind)
+            )
         ) {
             return panic(
-                "The source of a string match transformer must be an enum or string type",
+                "The source of a string match transformer must be an enum, string, number or bool type",
             );
         }
 
@@ -915,7 +918,7 @@ export class UnionInstantiationTransformer extends Transformer {
 }
 
 /**
- * Produces a string or an enum case.
+ * Produces a string, number or boolean literal, or an enum case.
  */
 export class StringProducerTransformer extends ProducerTransformer {
     public constructor(

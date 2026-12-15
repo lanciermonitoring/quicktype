@@ -21,6 +21,7 @@ import {
     type PrimitiveType,
     type Type,
     UnionType,
+    enumCaseToStringKey,
 } from "../../Type";
 import { nullableFromUnion } from "../../Type/TypeUtils";
 
@@ -64,6 +65,26 @@ export function needTransformerForType(
     }
 
     return "none";
+}
+
+/**
+ * The enum case key for a literal matched or produced by an enum transformer,
+ * whose JSON type is the kind of the transformer's source type.
+ */
+export function enumCaseKeyForLiteral(
+    e: EnumType,
+    literal: string,
+    literalType: Type,
+): string {
+    switch (literalType.kind) {
+        case "integer":
+        case "double":
+            return enumCaseToStringKey(Number(literal), e.isMixed);
+        case "bool":
+            return enumCaseToStringKey(literal === "true", e.isMixed);
+        default:
+            return enumCaseToStringKey(literal, e.isMixed);
+    }
 }
 
 export function alwaysApplyTransformation(xf: Transformation): boolean {

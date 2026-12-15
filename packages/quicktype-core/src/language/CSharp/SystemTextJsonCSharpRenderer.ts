@@ -48,6 +48,7 @@ import {
     alwaysApplyTransformation,
     denseJsonPropertyName,
     denseNullValueHandlingEnumName,
+    enumCaseKeyForLiteral,
     isValueType,
     namingFunction,
 } from "./utils";
@@ -699,15 +700,30 @@ export class SystemTextJsonCSharpRenderer extends CSharpRenderer {
         return panic("Unknown transformer");
     }
 
-    private stringCaseValue(t: Type, stringCase: string): Sourcelike {
+    private stringCaseValue(
+        t: Type,
+        stringCase: string,
+        literalType: Type,
+    ): Sourcelike {
         if (t.kind === "string") {
             return ['"', utf16StringEscape(stringCase), '"'];
+        }
+        if (t.kind === "integer" || t.kind === "bool") {
+            return stringCase;
+        }
+        if (t.kind === "double") {
+            return this.doubleType === "decimal"
+                ? [stringCase, "m"]
+                : stringCase;
         }
         if (t instanceof EnumType) {
             return [
                 this.nameForNamedType(t),
                 ".",
-                this.nameForEnumCase(t, stringCase),
+                this.nameForEnumCase(
+                    t,
+                    enumCaseKeyForLiteral(t, stringCase, literalType),
+                ),
             ];
         }
 
@@ -743,6 +759,7 @@ export class SystemTextJsonCSharpRenderer extends CSharpRenderer {
                         const value = this.stringCaseValue(
                             followTargetType(matchXfer.sourceType),
                             matchXfer.stringCase,
+                            matchXfer.transformer.sourceType,
                         );
                         this.emitLine("case ", value, ":");
                         this.indent(() => {
@@ -812,6 +829,7 @@ export class SystemTextJsonCSharpRenderer extends CSharpRenderer {
             const value = this.stringCaseValue(
                 followTargetType(xfer.sourceType),
                 xfer.stringCase,
+                xfer.transformer.sourceType,
             );
             this.emitLine("if (", variable, " == ", value, ")");
             this.emitBlock(() =>
@@ -1001,6 +1019,7 @@ export class SystemTextJsonCSharpRenderer extends CSharpRenderer {
             const value = this.stringCaseValue(
                 directTargetType(xfer.consumer),
                 xfer.result,
+                xfer.sourceType,
             );
             return this.emitConsume(
                 value,
