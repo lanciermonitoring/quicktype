@@ -176,6 +176,22 @@ export class UnionAccumulator<TArray, TObject>
             );
         }
 
+        // _enumCases also holds number and boolean cases despite its declared type.
+        if (
+            maybeEnumAttributes !== undefined &&
+            Array.from(this._enumCases).every((c) => typeof c === "string")
+        ) {
+            this._nonStringTypeAttributes.delete("enum");
+            this._enumCases.clear();
+            for (const enumAttributes of maybeEnumAttributes) {
+                addAttributesToBuilder(
+                    this._stringTypeAttributes,
+                    "string",
+                    enumAttributes,
+                );
+            }
+        }
+
         addAttributesToBuilder(
             this._stringTypeAttributes,
             "string",
