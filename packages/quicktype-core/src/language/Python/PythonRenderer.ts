@@ -382,9 +382,14 @@ export class PythonRenderer extends ConvenienceRenderer {
         this.declareType(t, () => {
             this.forEachEnumCase(t, "none", (name, value) => {
                 // Python can handle mixed enums by using the actual value
-                const literal = typeof value === "string" 
-                    ? this.string(value)
-                    : String(value);
+                const literal =
+                    typeof value === "string"
+                        ? this.string(value)
+                        : typeof value === "boolean"
+                          ? value
+                              ? "True"
+                              : "False"
+                          : String(value);
                 this.emitLine([name, " = ", literal]);
             });
         });
