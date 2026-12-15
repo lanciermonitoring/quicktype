@@ -879,8 +879,16 @@ encoder.dateEncodingStrategy = .formatted(formatter)`);
             this.emitBlockWithAccess(
                 ["enum ", enumName, protocolString],
                 () => {
-                    this.forEachEnumCase(e, "none", (name, _value) => {
-                        this.emitLine("case ", name);
+                    this.forEachEnumCase(e, "none", (name, value) => {
+                        if (swiftRawType === "String") {
+                            this.emitLine("case ", name);
+                        } else {
+                            const rawValue = this.formatSwiftRawValue(
+                                value,
+                                swiftRawType,
+                            );
+                            this.emitLine("case ", name, " = ", rawValue);
+                        }
                     });
                 },
             );
