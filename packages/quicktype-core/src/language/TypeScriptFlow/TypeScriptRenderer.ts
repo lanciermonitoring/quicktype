@@ -75,7 +75,12 @@ export class TypeScriptRenderer extends TypeScriptFlowBaseRenderer {
         if (this._tsFlowOptions.preferConstValues && e.cases.size === 1) return;
 
         // For mixed enums or when preferUnions is true, emit as union type
-        if (this._tsFlowOptions.preferUnions || e.isMixed) {
+        // TypeScript enum members cannot have boolean values
+        if (
+            this._tsFlowOptions.preferUnions ||
+            e.isMixed ||
+            e.valueType === "boolean"
+        ) {
             let items = "";
             e.cases.forEach((item) => {
                 const literal = typeof item === "string" 
