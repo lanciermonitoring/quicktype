@@ -100,13 +100,21 @@ import com.fasterxml.jackson.module.kotlin.*`);
             if (e.valueType === "number") {
                 converters.push([
                     ["convert(", name, "::class,"],
-                    [" { ", name, ".fromValue(it.intValue()) },"],
+                    [
+                        " { if (it.isIntegralNumber) ",
+                        name,
+                        ".fromValue(it.intValue()) else throw IllegalArgumentException() },",
+                    ],
                     [" { it.value.toString() })"],
                 ]);
             } else if (e.valueType === "boolean") {
                 converters.push([
                     ["convert(", name, "::class,"],
-                    [" { ", name, ".fromValue(it.booleanValue()) },"],
+                    [
+                        " { if (it.isBoolean) ",
+                        name,
+                        ".fromValue(it.booleanValue()) else throw IllegalArgumentException() },",
+                    ],
                     [" { it.value.toString() })"],
                 ]);
             } else {
