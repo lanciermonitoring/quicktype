@@ -1909,8 +1909,9 @@ export class CPlusPlusRenderer extends ConvenienceRenderer {
 
     private isLargeEnum(e: EnumType): boolean {
         // Mixed enums cannot use the string-based hash map optimization
-        // because they contain non-string JSON values
-        if (e.isMixed) {
+        // because they contain non-string JSON values, and neither can
+        // number or boolean enums.
+        if (e.valueType !== "string") {
             return false;
         }
 
