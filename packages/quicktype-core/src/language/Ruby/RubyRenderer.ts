@@ -562,17 +562,12 @@ export class RubyRenderer extends ConvenienceRenderer {
         });
     }
 
-    private getRubyEnumValue(value: string | number | boolean, enumType: EnumType): Sourcelike {
-        if (enumType.valueType === "string") {
-            return [`"${stringEscape(String(value))}"`];
-        } else if (enumType.valueType === "number") {
-            return String(value);
-        } else if (enumType.valueType === "boolean") {
-            return String(value);
-        } else {
-            // Mixed enum fallback to string representation
-            return [`"${stringEscape(String(value))}"`];
+    private getRubyEnumValue(value: string | number | boolean): Sourcelike {
+        if (typeof value === "string") {
+            return [`"${stringEscape(value)}"`];
         }
+
+        return String(value);
     }
 
     private emitEnum(e: EnumType, enumName: Name): void {
@@ -580,7 +575,7 @@ export class RubyRenderer extends ConvenienceRenderer {
         this.emitBlock(["module ", enumName], () => {
             const table: Sourcelike[][] = [];
             this.forEachEnumCase(e, "none", (name, value) => {
-                const rubyValue = this.getRubyEnumValue(value, e);
+                const rubyValue = this.getRubyEnumValue(value);
                 table.push([[name], [" = ", rubyValue]]);
             });
             this.emitTable(table);
@@ -782,9 +777,15 @@ export class RubyRenderer extends ConvenienceRenderer {
                 const cases: Sourcelike[][] = [];
                 const typePrefix = enumType.valueType === "number" ? "Integer" :
                                  enumType.valueType === "boolean" ? "Bool" : "String";
-                
+                // No single dry-types type covers mixed values or floats next to integers.
+                const needsAny =
+                    enumType.isMixed ||
+                    !Array.from(enumType.numberCases).every((n) =>
+                        Number.isInteger(n),
+                    );
+
                 this.forEachEnumCase(enumType, "none", (_name, value) => {
-                    const rubyValue = this.getRubyEnumValue(value, enumType);
+                    const rubyValue = this.getRubyEnumValue(value);
                     cases.push([
                         cases.length === 0 ? "" : ", ",
                         rubyValue,
@@ -794,8 +795,9 @@ export class RubyRenderer extends ConvenienceRenderer {
                     [enumName],
                     [
                         " = ",
-                        this._options.strictness,
-                        typePrefix,
+                        needsAny
+                            ? "Any"
+                            : [this._options.strictness, typePrefix],
                         ".enum(",
                         ...cases,
                         ")",
