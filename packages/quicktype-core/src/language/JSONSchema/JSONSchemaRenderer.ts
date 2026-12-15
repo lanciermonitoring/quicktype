@@ -169,7 +169,10 @@ export class JSONSchemaRenderer extends ConvenienceRenderer {
         return oneOf;
     }
 
-    private getJsonSchemaEnumType(enumType: EnumType): string {
+    private getJsonSchemaEnumType(enumType: EnumType): string | undefined {
+        if (enumType.isMixed) {
+            return undefined;
+        }
         if (enumType.valueType === "number") {
             return "number";
         }
@@ -177,12 +180,16 @@ export class JSONSchemaRenderer extends ConvenienceRenderer {
             return "boolean";
         }
         return "string";
-        
+
     }
 
     private definitionForEnum(e: EnumType, title: string): Schema {
         const enumType = this.getJsonSchemaEnumType(e);
-        const schema = { type: enumType, enum: Array.from(e.cases), title };
+        const schema = {
+            ...(enumType === undefined ? {} : { type: enumType }),
+            enum: Array.from(e.cases),
+            title,
+        };
         this.addAttributesToSchema(e, schema);
         return schema;
     }
