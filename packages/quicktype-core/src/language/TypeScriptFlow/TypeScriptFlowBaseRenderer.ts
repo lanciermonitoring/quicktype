@@ -54,8 +54,12 @@ export abstract class TypeScriptFlowBaseRenderer extends JavaScriptRenderer {
             t instanceof EnumType &&
             t.cases.size === 1
         ) {
-            const item = t.caseKeys.values().next().value ?? "";
-            return singleWord(`"${utf16StringEscape(item)}"`);
+            const item = t.cases.values().next().value ?? "";
+            return singleWord(
+                typeof item === "string"
+                    ? `"${utf16StringEscape(item)}"`
+                    : String(item),
+            );
         }
 
         if (["class", "object", "enum"].includes(t.kind)) {
