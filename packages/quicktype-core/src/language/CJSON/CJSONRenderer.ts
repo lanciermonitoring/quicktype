@@ -525,7 +525,7 @@ export class CJSONRenderer extends ConvenienceRenderer {
                         this.sourcelikeToString(enumName),
                     );
                     this.forEachEnumCase(enumType, "none", (name, value) => {
-                        const creation = this.getCJSONEnumCreation(value, enumType);
+                        const creation = this.getCJSONEnumCreation(value);
                         this.emitLine(
                             "case ",
                             combinedName,
@@ -547,20 +547,21 @@ export class CJSONRenderer extends ConvenienceRenderer {
      * Get the appropriate cJSON comparison for an enum value
      */
     private getCJSONEnumComparison(value: string | number | boolean, enumType: EnumType): { condition: string; getValue: string } {
-        if (enumType.valueType === "number") {
+        if (typeof value === "number") {
             return {
                 condition: `cJSON_GetNumberValue(j) == ${value}`,
                 getValue: "cJSON_GetNumberValue"
             };
-        } else if (enumType.valueType === "boolean") {
+        } else if (typeof value === "boolean") {
             return {
                 condition: value === true ? "cJSON_IsTrue(j)" : "cJSON_IsFalse(j)",
                 getValue: "cJSON_IsTrue"  // Not used for boolean but needed for interface
             };
         } else {
             // string or mixed - treat as string
+            const isString = enumType.isMixed ? "cJSON_IsString(j) && " : "";
             return {
-                condition: `!strcmp(cJSON_GetStringValue(j), "${String(value)}")`,
+                condition: `${isString}!strcmp(cJSON_GetStringValue(j), "${String(value)}")`,
                 getValue: "cJSON_GetStringValue"
             };
         }
@@ -569,10 +570,10 @@ export class CJSONRenderer extends ConvenienceRenderer {
     /**
      * Get the appropriate cJSON creation function for an enum value
      */
-    private getCJSONEnumCreation(value: string | number | boolean, enumType: EnumType): string {
-        if (enumType.valueType === "number") {
+    private getCJSONEnumCreation(value: string | number | boolean): string {
+        if (typeof value === "number") {
             return `cJSON_CreateNumber(${value})`;
-        } else if (enumType.valueType === "boolean") {
+        } else if (typeof value === "boolean") {
             return `cJSON_CreateBool(${value})`;
         } else {
             // string or mixed - treat as string
