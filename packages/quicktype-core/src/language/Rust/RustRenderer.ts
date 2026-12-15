@@ -264,6 +264,26 @@ export class RustRenderer extends ConvenienceRenderer {
         this.emitLine("}");
     }
 
+    // serde_json hands every non-negative JSON integer to visit_u64, so an integer enum
+    // without it rejects values such as 7.
+    private emitVisitU64(enumName: Name): void {
+        this.emitLine("fn visit_u64<E>(self, value: u64) -> Result<", enumName, ", E>");
+        this.emitLine("where");
+        this.indent(() => {
+            this.emitLine("E: serde::de::Error,");
+        });
+        this.emitLine("{");
+        this.indent(() => {
+            this.emitLine("i64::try_from(value)");
+            this.indent(() => {
+                this.emitLine(".map_err(|_| E::invalid_value(serde::de::Unexpected::Unsigned(value), &self))");
+                this.emitLine(".and_then(|value| self.visit_i64(value))");
+            });
+        });
+        this.emitLine("}");
+        this.ensureBlankLine();
+    }
+
     protected emitUnion(u: UnionType, unionName: Name): void {
         const isMaybeWithSingleType = nullableFromUnion(u);
 
@@ -430,7 +450,8 @@ export class RustRenderer extends ConvenienceRenderer {
                             });
                             this.emitLine("}");
                             this.ensureBlankLine();
-                            
+                            this.emitVisitU64(enumName);
+
                             this.emitLine("fn visit_f64<E>(self, value: f64) -> Result<", enumName, ", E>");
                             this.emitLine("where");
                             this.indent(() => {
@@ -619,7 +640,8 @@ export class RustRenderer extends ConvenienceRenderer {
                         });
                         this.emitLine("}");
                         this.ensureBlankLine();
-                        
+                        this.emitVisitU64(enumName);
+
                         this.emitLine("fn visit_f64<E>(self, value: f64) -> Result<", enumName, ", E>");
                         this.emitLine("where");
                         this.indent(() => {
