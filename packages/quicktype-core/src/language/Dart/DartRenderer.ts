@@ -903,7 +903,11 @@ export class DartRenderer extends ConvenienceRenderer {
             this.forEachEnumCase(e, "none", (name, _value, pos) => {
                 const comma = pos === "first" || pos === "middle" ? "," : [];
                 if (this._options.useJsonAnnotation) {
-                    this.emitLine('@JsonValue("', stringEscape(String(_value)), '")');
+                    this.emitLine(
+                        "@JsonValue(",
+                        this.formatDartEnumKey(_value),
+                        ")",
+                    );
                 }
 
                 this.emitLine(name, comma);
@@ -953,12 +957,12 @@ export class DartRenderer extends ConvenienceRenderer {
     protected emitEnumValues(): void {
         this.ensureBlankLine();
         this.emitMultiline(`class EnumValues<T> {
-	Map<String, T> map;
-	late Map<T, String> reverseMap;
+	Map<dynamic, T> map;
+	late Map<T, dynamic> reverseMap;
 
 	EnumValues(this.map);
 
-	Map<T, String> get reverse {
+	Map<T, dynamic> get reverse {
 			reverseMap = map.map((k, v) => MapEntry(v, k));
 			return reverseMap;
 	}
