@@ -177,6 +177,15 @@ export class TypeScriptZodRenderer extends ConvenienceRenderer {
                 }),
             );
             this.emitLine("]);");
+        } else if (e.cases.size === 1) {
+            // z.union() needs at least two members
+            const value = e.cases.values().next().value;
+            this.emitLine(
+                "\nexport const ",
+                enumName,
+                "Schema = ",
+                `z.literal(${String(value)});`,
+            );
         } else {
             // z.enum() only accepts strings, so use z.union([z.literal(...)]) for numbers/booleans/mixed
             this.emitLine("\nexport const ", enumName, "Schema = ", "z.union([");
