@@ -117,7 +117,7 @@ export class CrystalRenderer extends ConvenienceRenderer {
                 this.crystalType(mapType.values, withIssues),
                 ")",
             ],
-            (_enumType) => "String",
+            (enumType) => this.nameForNamedType(enumType),
             (unionType) => {
                 const nullable = nullableFromUnion(unionType);
 
@@ -182,6 +182,126 @@ export class CrystalRenderer extends ConvenienceRenderer {
         this.emitLine("end");
     }
 
+    private crystalLiteral(value: string | number | boolean): string {
+        return typeof value === "string"
+            ? `"${crystalStringEscape(value)}"`
+            : String(value);
+    }
+
+    protected emitEnumDefinition(e: EnumType, enumName: Name): void {
+        this.emitDescription(this.descriptionForType(e));
+
+        const cases: Array<[Name, string | number | boolean]> = [];
+        this.forEachEnumCase(e, "none", (name, value) => {
+            cases.push([name, value]);
+        });
+        const numbers = cases
+            .map(([, value]) => value)
+            .filter((value): value is number => typeof value === "number");
+        const integersOnly = numbers.every((n) => Number.isInteger(n));
+        const hasInt32Values =
+            numbers.length === cases.length &&
+            numbers.every(
+                (n) => Number.isInteger(n) && n >= -(2 ** 31) && n < 2 ** 31,
+            );
+
+        const emitReadCases = (
+            kinds: string,
+            read: string,
+            isCase: (value: string | number | boolean) => boolean,
+        ): void => {
+            const matching = cases.filter(([, value]) => isCase(value));
+            if (matching.length === 0) return;
+            this.emitLine("when ", kinds);
+            this.indent(() => {
+                this.emitLine("case pull.", read);
+                for (const [name, value] of matching) {
+                    this.emitLine(
+                        "when ",
+                        this.crystalLiteral(value),
+                        " then return ",
+                        name,
+                    );
+                }
+
+                this.emitLine("end");
+            });
+        };
+
+        this.emitEnum(["enum ", enumName], () => {
+            for (const [name, value] of cases) {
+                this.emitLine(
+                    name,
+                    hasInt32Values ? [" = ", String(value)] : [],
+                );
+            }
+
+            this.ensureBlankLine();
+            this.emitLine("def self.new(pull : JSON::PullParser)");
+            this.indent(() => {
+                this.emitLine("location = pull.location");
+                this.emitLine("case pull.kind");
+                emitReadCases(
+                    ".string?",
+                    "read_string",
+                    (v) => typeof v === "string",
+                );
+                if (integersOnly) {
+                    emitReadCases(
+                        ".int?",
+                        "read_int",
+                        (v) => typeof v === "number",
+                    );
+                } else {
+                    emitReadCases(
+                        ".int?, .float?",
+                        "read_float",
+                        (v) => typeof v === "number",
+                    );
+                }
+
+                emitReadCases(
+                    ".bool?",
+                    "read_bool",
+                    (v) => typeof v === "boolean",
+                );
+                this.emitLine("end");
+                this.emitLine(
+                    'raise JSON::ParseException.new("Unknown ',
+                    enumName,
+                    ' value", *location)',
+                );
+            });
+            this.emitLine("end");
+
+            this.ensureBlankLine();
+            this.emitLine("def to_json(json : JSON::Builder) : Nil");
+            this.indent(() => {
+                this.emitLine("case self");
+                for (const [name, value] of cases) {
+                    const write =
+                        typeof value === "string"
+                            ? "string"
+                            : typeof value === "boolean"
+                              ? "bool"
+                              : "number";
+                    this.emitLine(
+                        "in ",
+                        name,
+                        " then json.",
+                        write,
+                        "(",
+                        this.crystalLiteral(value),
+                        ")",
+                    );
+                }
+
+                this.emitLine("end");
+            });
+            this.emitLine("end");
+        });
+    }
+
     protected emitUnion(u: UnionType, unionName: Name): void {
         const isMaybeWithSingleType = nullableFromUnion(u);
 
@@ -237,6 +357,9 @@ export class CrystalRenderer extends ConvenienceRenderer {
         );
         this.forEachUnion("leading-and-interposing", (u, name) =>
             this.emitUnion(u, name),
+        );
+        this.forEachEnum("leading-and-interposing", (e, name) =>
+            this.emitEnumDefinition(e, name),
         );
     }
 }
