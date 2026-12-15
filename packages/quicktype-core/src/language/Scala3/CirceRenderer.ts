@@ -153,10 +153,10 @@ export class CirceRenderer extends Scala3Renderer {
         this.ensureBlankLine();
         this.emitLine("// For serialising integer unions");
         this.emitLine(
-            "given [A <: Singleton](using A <:< Int): Decoder[A] = Decoder.decodeInt.emapTry(x => Try(x.asInstanceOf[A])) ",
+            "given intSingletonDecoder[A <: Singleton](using A <:< Int): Decoder[A] = Decoder.decodeInt.emapTry(x => Try(x.asInstanceOf[A])) ",
         );
         this.emitLine(
-            "given [A <: Singleton](using ev: A <:< Int): Encoder[A] = Encoder.encodeInt.contramap(ev) ",
+            "given intSingletonEncoder[A <: Singleton](using ev: A <:< Int): Encoder[A] = Encoder.encodeInt.contramap(ev) ",
         );
         this.ensureBlankLine();
         this.emitLine(
