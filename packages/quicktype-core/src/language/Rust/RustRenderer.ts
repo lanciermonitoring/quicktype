@@ -42,6 +42,11 @@ import {
     snakeNamingFunction,
 } from "./utils";
 
+// Rust has no implicit integer-to-float conversion, so `v == 7` does not compile for an f64.
+function f64Literal(value: number): string {
+    return Number.isInteger(value) ? `${value}.0` : String(value);
+}
+
 export class RustRenderer extends ConvenienceRenderer {
     public constructor(
         targetLanguage: TargetLanguage,
@@ -463,7 +468,7 @@ export class RustRenderer extends ConvenienceRenderer {
                                 this.indent(() => {
                                     this.forEachEnumCase(e, "none", (name, caseValue) => {
                                         if (typeof caseValue === "number") {
-                                            this.emitLine("v if v == ", String(caseValue), " => Ok(", enumName, "::", name, "),");
+                                            this.emitLine("v if v == ", f64Literal(caseValue), " => Ok(", enumName, "::", name, "),");
                                         }
                                     });
                                     this.emitLine("_ => Err(E::invalid_value(serde::de::Unexpected::Float(value), &self)),");
@@ -653,7 +658,7 @@ export class RustRenderer extends ConvenienceRenderer {
                             this.indent(() => {
                                 this.forEachEnumCase(e, "none", (name, caseValue) => {
                                     if (typeof caseValue === "number") {
-                                        this.emitLine("v if v == ", String(caseValue), " => Ok(", enumName, "::", name, "),");
+                                        this.emitLine("v if v == ", f64Literal(caseValue), " => Ok(", enumName, "::", name, "),");
                                     }
                                 });
                                 this.emitLine("_ => Err(E::invalid_value(serde::de::Unexpected::Float(value), &self)),");
